@@ -198,6 +198,7 @@ function respawn(g: Game): void {
   p.body.vy = 0
   p.body.ground = null
   p.fallPeak = null
+  p.fallWarned = false
   p.invuln = RESPAWN_INVULN
   p.floor = floorAtFeet(p.body.y + p.body.h)
   g.enemies = g.enemies.filter((e) => Math.abs(e.floor - p.floor) > 1)
@@ -371,11 +372,17 @@ function trackFall(g: Game, p: Player): boolean {
   const feetY = p.body.y + p.body.h
   if (!p.body.onGround) {
     p.fallPeak = p.fallPeak === null ? feetY : Math.min(p.fallPeak, feetY)
+    if (!p.fallWarned && isLethalFall(p.fallPeak, feetY)) {
+      p.fallWarned = true
+      emit(g, 'fallWhistle')
+    }
     return false
   }
   const peak = p.fallPeak
   p.fallPeak = null
+  p.fallWarned = false
   if (peak !== null && isLethalFall(peak, feetY)) {
+    emit(g, 'fallThud')
     killPlayer(g, true)
     return true
   }

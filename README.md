@@ -59,6 +59,8 @@ it is the whole game.
 | Ride an elevator          | Up / Down while inside            | D-pad up / down            |
 | Use stairs or escalator   | Down at the top, Up at the bottom | D-pad                      |
 | Pause                     | P                                 | Start                      |
+| Load your own music       | L (title or pause)                |                            |
+| Back to built-in music    | K (title or pause)                |                            |
 | Mute                      | M                                 | Select / Back              |
 | Start / continue          | Enter                             | Start                      |
 
@@ -98,6 +100,43 @@ The game pauses itself when the window loses focus.
 - **Difficulty.** Every building you clear is a new seeded layout with more
   files, faster Wardens, faster bullets, longer bursts and more Wardens at once.
 
+## Sound
+
+The audio imitates an early-80s arcade sound chip (AY-3-8910 style) in software:
+
+- Three square-wave voices and one noise voice. Pitches are quantised the way
+  the chip does it, `1 789 772.5 Hz / (16 x integer period)`, so notes carry the
+  slightly-off chip tuning.
+- 4-bit logarithmic volume, stepped once per 60 Hz driver tick; levels glide over
+  about 1 ms so steps never click.
+- A 17-bit LFSR noise generator for gunshots, kicks, the light-shatter crackle,
+  crushes and drums, plus a light 8 kHz lowpass and a touch of 8-bit crush.
+- Effects and music are stored as 60 Hz register tracks, like an arcade sound
+  driver: player and Warden gunshots (distinct), jump, kick, enemy down, lamp
+  shatter, door, file pickup arpeggio, elevator hum while a car moves near you,
+  arrival ding, crush, death jingle, a whistle-down on a fatal fall, stage-clear
+  fanfare, game over, extra life, locked exit.
+- Music is an original spy-flavoured loop for two square voices and noise
+  percussion, with a separate intro jingle on the title screen. Music ducks
+  under effects.
+- The chip runs on the main thread and streams through a tiny AudioWorklet
+  (loaded from a `data:` URL so it works from `file://`), with a scheduled-buffer
+  fallback. Audio starts on the first key or gamepad press; M mutes.
+
+`npm run audio:demo -- out.wav` renders the intro, every effect and a few bars
+of the loop offline to a WAV file (no browser needed).
+
+### Your own music
+
+On the title screen (or while paused) press **L** and pick any audio file your
+browser can decode (MP3, AAC/M4A, WAV, and OGG in Chrome). It loops in place of
+the built-in tune, ducks under effects the same way and follows M (mute). Press
+**K** to go back to the built-in loop. The file is decoded in memory only: it is
+never uploaded, copied or stored. The game only remembers (in `localStorage`)
+that you used a custom track, so the hint changes to "L: change music, K:
+built-in music". If a file cannot be decoded, a message appears and the
+built-in loop plays.
+
 ## Tech and architecture
 
 - TypeScript (strict), Vite, Canvas 2D, Web Audio. No game engine, no runtime deps.
@@ -127,9 +166,10 @@ src/
   logic/state.ts        game state type, events, scoring helpers
   render/               palette, pixel font, pixel-array sprites, world renderer
   ui/                   HUD and title / pause / clear / game-over screens
-  audio/                Web Audio SFX and the original 8-bar theme (tune.ts)
+  audio/                chip model (psg), envelopes, SFX tracks, music sequencer, driver,
+                        Web Audio output, custom-music state
   state/                screen state machine, high-score storage
-tests/                  Vitest: collision, elevator movement + crush, spawn, level, game, tune
+tests/                  Vitest: collision, elevator + crush, spawn, level, game, falls, audio, music choice
 ```
 
 `vite.config.ts` contains a small plugin that inlines the built script (as a

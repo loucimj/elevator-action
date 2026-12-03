@@ -26,6 +26,8 @@ export type GameEventType =
   | 'clear'
   | 'locked'
   | 'extraLife'
+  | 'fallWhistle'
+  | 'fallThud'
 
 export interface GameEvent {
   type: GameEventType

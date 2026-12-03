@@ -23,6 +23,7 @@ export interface Player {
   lastSafe: { x: number; y: number }
   /** Highest feet y since leaving the ground, null while grounded. */
   fallPeak: number | null
+  fallWarned: boolean
   floor: number
 }
 
@@ -42,6 +43,7 @@ export function makePlayer(x: number, floor: number): Player {
     anim: 0,
     lastSafe: { x, y },
     fallPeak: null,
+    fallWarned: false,
     floor,
   }
 }

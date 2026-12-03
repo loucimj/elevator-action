@@ -84,3 +84,16 @@ export function dimScreen(ctx: CanvasRenderingContext2D, alpha = 0.6): void {
   ctx.fillStyle = `rgba(5,3,14,${alpha})`
   ctx.fillRect(0, 0, SCREEN_W, SCREEN_H)
 }
+
+export function drawNotice(
+  ctx: CanvasRenderingContext2D,
+  notice: { text: string; timer: number } | null,
+): void {
+  if (!notice) return
+  const y = SCREEN_H - 16
+  ctx.fillStyle = 'rgb(10,6,24)'
+  ctx.fillRect(0, y, SCREEN_W, 11)
+  ctx.fillStyle = PAL.hudLine
+  ctx.fillRect(0, y, SCREEN_W, 1)
+  drawTextCentered(ctx, notice.text, SCREEN_W / 2, y + 3, PAL.accent)
+}

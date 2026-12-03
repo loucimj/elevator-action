@@ -107,14 +107,15 @@ export function drawTitle(ctx: CanvasRenderingContext2D, app: App): void {
     y += 7
   }
   drawTextCentered(ctx, 'GRAB EVERY FILE, THEN HIT THE GARAGE', cx, 199, PAL.dim)
-  drawTextCentered(ctx, 'AN ORIGINAL GAME 2026', cx, 211, '#6e64a0')
+  drawTextCentered(ctx, app.musicHint || 'AN ORIGINAL GAME 2026', cx, 211, '#8f86c8')
 }
 
-export function drawPaused(ctx: CanvasRenderingContext2D, muted: boolean): void {
+export function drawPaused(ctx: CanvasRenderingContext2D, muted: boolean, hint = ''): void {
   dimScreen(ctx)
   drawTextCentered(ctx, 'PAUSED', SCREEN_W / 2, 92, PAL.text, 3)
   drawTextCentered(ctx, 'P TO RESUME', SCREEN_W / 2, 120, PAL.dim)
   drawTextCentered(ctx, muted ? 'SOUND OFF  (M)' : 'SOUND ON  (M)', SCREEN_W / 2, 130, PAL.dim)
+  if (hint) drawTextCentered(ctx, hint, SCREEN_W / 2, 140, PAL.dim)
 }
 
 export function drawLevelClear(ctx: CanvasRenderingContext2D, app: App): void {

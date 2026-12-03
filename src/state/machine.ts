@@ -12,6 +12,8 @@ export interface App {
   bonus: number
   startHi: number
   startFloor: number
+  musicHint: string
+  notice: { text: string; timer: number } | null
 }
 
 export interface AppHooks {
@@ -28,12 +30,20 @@ export function makeApp(hiScore: number, seed: number, startFloor = 0): App {
     bonus: 0,
     startHi: hiScore,
     startFloor,
+    musicHint: '',
+    notice: null,
   }
 }
 
 /** Pure screen state machine: title -> playing <-> paused, levelClear, gameOver. */
+/** Short message shown over any screen (e.g. music file problems). */
+export function notify(app: App, text: string, ticks = 180): void {
+  app.notice = { text, timer: ticks }
+}
+
 export function updateApp(app: App, inp: InputSnapshot, hooks: AppHooks = {}): void {
   app.timer++
+  if (app.notice && --app.notice.timer <= 0) app.notice = null
   switch (app.screen) {
     case 'title':
       if (inp.pressed.start || (app.timer > 20 && inp.pressed.jump)) {

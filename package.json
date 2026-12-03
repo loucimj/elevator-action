@@ -13,11 +13,13 @@
     "test:watch": "vitest",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "audio:demo": "vite-node scripts/render-audio-demo.ts"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
     "@tauri-apps/cli": "2.13.0",
+    "@types/node": "22.20.7",
     "eslint": "9.39.5",
     "eslint-config-prettier": "10.1.9",
     "globals": "16.5.0",
