@@ -33,7 +33,7 @@ export const PAL = {
   doorDark: '#05040a',
   fileIcon: '#ffe3ee',
   lampShade: '#d9d2c0',
-  lampGlow: 'rgba(255,226,138,0.10)',
+  lampGlow: 'rgba(255,210,100,0.08)',
   lampBroken: '#6b665a',
   stairs: '#7d6a9e',
   stairsEdge: '#c3b5e6',

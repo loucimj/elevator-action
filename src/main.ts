@@ -48,8 +48,8 @@ function boot(): void {
         const a = app.screen === 'playing' ? alpha : 1
         drawWorld(renderer, g, a)
         drawPopups(ctx, g, Math.round(lerp(g.prevCamY, g.camY, a)))
-        drawHud(ctx, g, app.hiScore)
-        if (app.screen === 'paused') drawPaused(ctx)
+        drawHud(ctx, g, app.hiScore, audio.isMuted())
+        if (app.screen === 'paused') drawPaused(ctx, audio.isMuted())
         if (app.screen === 'levelClear') drawLevelClear(ctx, app)
         if (app.screen === 'gameOver') drawGameOver(ctx, app)
       }

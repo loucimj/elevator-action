@@ -19,7 +19,12 @@ function lifeIcon(ctx: CanvasRenderingContext2D, x: number, y: number): void {
   ctx.fillRect(x, y + 5, 6, 2)
 }
 
-export function drawHud(ctx: CanvasRenderingContext2D, g: Game, hiScore: number): void {
+export function drawHud(
+  ctx: CanvasRenderingContext2D,
+  g: Game,
+  hiScore: number,
+  muted = false,
+): void {
   ctx.fillStyle = PAL.hudBg
   ctx.fillRect(0, 0, SCREEN_W, HUD_H)
   ctx.fillStyle = PAL.hudLine
@@ -43,6 +48,8 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, hiScore: number)
   const files = `FILES ${hudItems(g)}`
   drawText(ctx, files, 142, 2, hudItemsDone(g) ? PAL.teal : PAL.pink)
   for (let i = 0; i < Math.min(g.lives, 6); i++) lifeIcon(ctx, 142 + i * 8, 8)
+  if (muted) drawText(ctx, 'MUTE', 234, 9, PAL.dim)
+  if ((g.dark[g.player.floor] ?? 0) > 0) drawText(ctx, 'DARK', 234, 2, PAL.visor)
 
   if (g.message) {
     const w = textWidth(g.message.text) + 8

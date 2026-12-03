@@ -101,10 +101,7 @@ function drawSky(r: Renderer, tick: number): void {
   for (const s of r.stars) {
     if ((tick + s.tw * 7) % 240 < 200) rect(ctx, s.x, s.y, 1, 1, PAL.star)
   }
-  // moon
-  rect(ctx, 206, 10, 10, 10, '#f3ecd0')
-  rect(ctx, 204, 12, 2, 6, '#f3ecd0')
-  rect(ctx, 210, 12, 7, 7, PAL.skyTop)
+  drawMoon(ctx, 206, 8, PAL.skyTop)
   for (const b of r.skyline) {
     const y = TOP - b.h
     rect(ctx, b.x, y, b.w, b.h, PAL.city)
@@ -114,6 +111,28 @@ function drawSky(r: Renderer, tick: number): void {
       if ((lx + ly) % 3 === 0) rect(ctx, lx, ly, 1, 1, PAL.cityLit)
     }
   }
+}
+
+const MOON = [
+  '..####..',
+  '.######.',
+  '########',
+  '########',
+  '########',
+  '########',
+  '.######.',
+  '..####..',
+]
+
+/** Pixel crescent: a disc with an offset disc of sky colour bitten out of it. */
+export function drawMoon(ctx: CanvasRenderingContext2D, x: number, y: number, sky: string): void {
+  MOON.forEach((row, j) => {
+    for (let i = 0; i < row.length; i++) {
+      if (row[i] !== '#') continue
+      const bite = MOON[j - 1]?.[i - 3] === '#'
+      rect(ctx, x + i, y + j, 1, 1, bite ? sky : '#f3ecd0')
+    }
+  })
 }
 
 function drawRoom(ctx: CanvasRenderingContext2D, level: Level, f: number): void {
@@ -296,10 +315,10 @@ export function drawWorld(r: Renderer, g: Game, alpha: number): void {
   for (let f = f0; f <= f1; f++) drawSlabs(ctx, level, f)
   for (const car of g.cars) drawCar(ctx, car, alpha)
   drawLights(r, g, f0, f1)
+  for (let f = f0; f <= f1; f++) drawFloorLabel(ctx, f)
   drawActors(r, g, alpha)
   drawPlayer(r, g, alpha)
   drawOverlays(r, g, f0, f1, alpha)
-  for (let f = f0; f <= f1; f++) drawFloorLabel(ctx, f)
   drawFacade(ctx, camY)
   ctx.restore()
 }

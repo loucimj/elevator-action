@@ -132,7 +132,8 @@ function updateCars(g: Game, inp: InputSnapshot): void {
     controlCar(car, {
       playerDir: inside === car ? dir : null,
       enemyWish: onRoof ? 0 : (rider?.wishFloor ?? null),
-      blocked: bodies.some((b) => straddles(b, car)) || (onRoof && car.floor === 0),
+      blocked:
+        bodies.some((b) => straddles(b, car)) || (onRoof && car.floor === 0 && inside !== car),
     })
     const res = moveCar(car, bodies)
     if (res.arrived && inside === car) emit(g, 'ding')

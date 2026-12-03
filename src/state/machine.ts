@@ -10,6 +10,7 @@ export interface App {
   timer: number
   seed: number
   bonus: number
+  startHi: number
 }
 
 export interface AppHooks {
@@ -17,7 +18,7 @@ export interface AppHooks {
 }
 
 export function makeApp(hiScore: number, seed: number): App {
-  return { screen: 'title', game: null, hiScore, timer: 0, seed, bonus: 0 }
+  return { screen: 'title', game: null, hiScore, timer: 0, seed, bonus: 0, startHi: hiScore }
 }
 
 /** Pure screen state machine: title -> playing <-> paused, levelClear, gameOver. */
@@ -27,6 +28,7 @@ export function updateApp(app: App, inp: InputSnapshot, hooks: AppHooks = {}): v
     case 'title':
       if (inp.pressed.start || (app.timer > 20 && inp.pressed.jump)) {
         app.game = newGame(app.seed, 1)
+        app.startHi = app.hiScore
         app.screen = 'playing'
         app.timer = 0
       }

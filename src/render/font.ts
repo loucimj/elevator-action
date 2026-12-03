@@ -1,4 +1,4 @@
-// Original 3x5 pixel font. Each glyph is five rows of three cells, row-major.
+// Original 5-row pixel font. Glyphs are row-major cells, 3 wide (5 for M and W).
 const GLYPHS: Record<string, string> = {
   A: '.#.#.#####.##.#',
   B: '##.#.###.#.###.',
@@ -12,7 +12,7 @@ const GLYPHS: Record<string, string> = {
   J: '..#..#..##.#.#.',
   K: '#.##.###.#.##.#',
   L: '#..#..#..#..###',
-  M: '#.########.##.#',
+  M: '#...###.###.#.##...##...#',
   N: '##.#.##.##.##.#',
   O: '.#.#.##.##.#.#.',
   P: '##.#.###.#..#..',
@@ -22,7 +22,7 @@ const GLYPHS: Record<string, string> = {
   T: '###.#..#..#..#.',
   U: '#.##.##.##.####',
   V: '#.##.##.##.#.#.',
-  W: '#.##.########.#',
+  W: '#...##...##.#.###.###...#',
   X: '#.##.#.#.#.##.#',
   Y: '#.##.#.#..#..#.',
   Z: '###..#.#.#..###',
@@ -53,12 +53,23 @@ const GLYPHS: Record<string, string> = {
   '*': '#.#.#.#.#.#.#.#',
 }
 
-function rows(ch: string): string {
+function glyph(ch: string): string {
   return GLYPHS[ch] ?? GLYPHS['?'] ?? ''
 }
 
+/** Glyphs are 3 cells wide, except a few 5-wide letters (M, W) for legibility. */
+function glyphWidth(g: string): number {
+  return g.length / 5
+}
+
+function charOf(raw: string): string {
+  return raw === 'x' ? 'x' : raw.toUpperCase()
+}
+
 export function textWidth(text: string, scale = 1): number {
-  return text.length === 0 ? 0 : (text.length * 4 - 1) * scale
+  let w = 0
+  for (const raw of text) w += raw === ' ' ? 4 : glyphWidth(glyph(charOf(raw))) + 1
+  return Math.max(0, w - 1) * scale
 }
 
 export function drawText(
@@ -73,15 +84,17 @@ export function drawText(
   let cx = Math.round(x)
   const cy = Math.round(y)
   for (const raw of text) {
-    const ch = raw === 'x' ? 'x' : raw.toUpperCase()
-    if (ch !== ' ') {
-      const g = rows(ch)
-      for (let i = 0; i < 15; i++) {
-        if (g[i] === '#')
-          ctx.fillRect(cx + (i % 3) * scale, cy + Math.floor(i / 3) * scale, scale, scale)
-      }
+    if (raw === ' ') {
+      cx += 4 * scale
+      continue
     }
-    cx += 4 * scale
+    const g = glyph(charOf(raw))
+    const gw = glyphWidth(g)
+    for (let i = 0; i < g.length; i++) {
+      if (g[i] === '#')
+        ctx.fillRect(cx + (i % gw) * scale, cy + Math.floor(i / gw) * scale, scale, scale)
+    }
+    cx += (gw + 1) * scale
   }
 }
 
