@@ -1,4 +1,5 @@
 import './style.css'
+import { createAudio } from './audio/audio'
 import { startLoop } from './core/loop'
 import { lerp } from './core/math'
 import { createInput } from './input/input'
@@ -17,11 +18,26 @@ function boot(): void {
   const renderer = createRenderer()
   const seed = 0x7d0e
   const app = makeApp(loadHiScore(), seed)
+  const audio = createAudio()
+  let lastScreen = app.screen
 
   startLoop({
     update() {
+      if (input.anyActivity()) audio.unlock()
       const inp = input.poll()
+      if (inp.pressed.mute) audio.toggleMute()
       updateApp(app, inp, { saveHiScore })
+      if (app.game) {
+        for (const e of app.game.events) audio.play(e.type)
+        app.game.events = []
+      }
+      if (app.screen !== lastScreen) {
+        if (app.screen === 'playing' && lastScreen === 'title') audio.play('start')
+        if (app.screen === 'paused') audio.play('pause')
+        if (app.screen === 'gameOver') audio.play('gameOver')
+        lastScreen = app.screen
+      }
+      audio.setMusic(app.screen === 'playing' || app.screen === 'title')
     },
     render(alpha) {
       const ctx = renderer.ctx
