@@ -53,3 +53,8 @@ export const MAX_PLAYER_BULLETS = 3
 export const DARK_TICKS = 300
 export const RESPAWN_INVULN = 120
 export const START_LIVES = 3
+/**
+ * Falls measured from the highest point (feet) to the landing. One floor
+ * (48 px, even jumping into a shaft first) is survivable; two floors are not.
+ */
+export const FALL_DEATH_HEIGHT = 80

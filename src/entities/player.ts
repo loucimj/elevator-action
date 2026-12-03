@@ -1,4 +1,4 @@
-import { BODY_W, STAND_H } from '../core/constants'
+import { BODY_W, FALL_DEATH_HEIGHT, STAND_H } from '../core/constants'
 import { makeBody, type Body, type Facing } from '../core/types'
 import { slabY } from '../world/geometry'
 
@@ -21,6 +21,8 @@ export interface Player {
   deadTimer: number
   anim: number
   lastSafe: { x: number; y: number }
+  /** Highest feet y since leaving the ground, null while grounded. */
+  fallPeak: number | null
   floor: number
 }
 
@@ -39,6 +41,7 @@ export function makePlayer(x: number, floor: number): Player {
     deadTimer: 0,
     anim: 0,
     lastSafe: { x, y },
+    fallPeak: null,
     floor,
   }
 }
@@ -53,6 +56,11 @@ export function setHeight(body: Body, h: number): void {
 
 export function feet(body: Body): number {
   return body.y + body.h
+}
+
+/** True when a fall from feet height `peak` to `landing` is fatal. */
+export function isLethalFall(peak: number, landing: number): boolean {
+  return landing - peak > FALL_DEATH_HEIGHT
 }
 
 export function centerX(body: Body): number {

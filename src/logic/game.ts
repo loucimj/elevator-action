@@ -33,7 +33,7 @@ import {
 } from '../entities/elevator'
 import { isAlive, makeEnemy, type Enemy } from '../entities/enemy'
 import { lightRect, makeLight, type Light } from '../entities/light'
-import { centerX, makePlayer, setHeight, type Player } from '../entities/player'
+import { centerX, isLethalFall, makePlayer, setHeight, type Player } from '../entities/player'
 import type { InputSnapshot } from '../input/input'
 import { buildStaticSolids, floorAtFeet, isOverGap, slabY } from '../world/geometry'
 import { generateLevel, type RampDef } from '../world/level'
@@ -151,9 +151,9 @@ function updateCars(g: Game, inp: InputSnapshot): void {
   }
 }
 
-export function killPlayer(g: Game): void {
+export function killPlayer(g: Game, ignoreInvuln = false): void {
   const p = g.player
-  if (p.dead || p.invuln > 0 || g.phase !== 'play') return
+  if (p.dead || (p.invuln > 0 && !ignoreInvuln) || g.phase !== 'play') return
   p.dead = true
   p.deadTimer = 0
   p.ramp = null
@@ -197,6 +197,7 @@ function respawn(g: Game): void {
   p.body.vx = 0
   p.body.vy = 0
   p.body.ground = null
+  p.fallPeak = null
   p.invuln = RESPAWN_INVULN
   p.floor = floorAtFeet(p.body.y + p.body.h)
   g.enemies = g.enemies.filter((e) => Math.abs(e.floor - p.floor) > 1)
@@ -300,6 +301,7 @@ function updatePlayer(g: Game, inp: InputSnapshot): void {
   }
 
   if (p.ramp) {
+    p.fallPeak = null
     if (inp.pressed.shoot) shoot(g, p)
     updateRamp(g, p, inp)
     p.floor = floorAtFeet(b.y + b.h)
@@ -340,6 +342,7 @@ function updatePlayer(g: Game, inp: InputSnapshot): void {
   if (dx !== 0 && b.onGround) p.anim++
   if (wasAir && b.onGround) p.anim = 0
   p.floor = floorAtFeet(b.y + b.h)
+  if (trackFall(g, p)) return
   if (
     b.onGround &&
     b.ground?.kind === 'slab' &&
@@ -357,6 +360,26 @@ function updatePlayer(g: Game, inp: InputSnapshot): void {
       break
     }
   }
+}
+
+/**
+ * Fall damage: remember the highest point while airborne, judge it on landing
+ * (slab, car floor or car roof). Riding a moving car keeps you grounded, so it
+ * never counts as a fall. Returns true when the landing was fatal.
+ */
+function trackFall(g: Game, p: Player): boolean {
+  const feetY = p.body.y + p.body.h
+  if (!p.body.onGround) {
+    p.fallPeak = p.fallPeak === null ? feetY : Math.min(p.fallPeak, feetY)
+    return false
+  }
+  const peak = p.fallPeak
+  p.fallPeak = null
+  if (peak !== null && isLethalFall(peak, feetY)) {
+    killPlayer(g, true)
+    return true
+  }
+  return false
 }
 
 function breakLight(g: Game, l: Light): void {

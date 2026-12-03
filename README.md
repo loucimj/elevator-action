@@ -76,6 +76,11 @@ The game pauses itself when the window loses focus.
   - A rider on the **roof** is crushed when the car reaches the top of its shaft.
   - Anyone standing **under** a descending car (in the pit or in the shaft) is
     crushed. Wardens can be crushed too (+300).
+  - **Falls hurt.** Dropping one floor (onto the floor below or a car roof) is
+    fine; a fall of more than about 1.7 floors (`FALL_DEATH_HEIGHT`, 80 px from
+    the highest point of the fall) costs a life. Riding a moving car is never
+    a fall. No route requires a long drop: every floor links to the next by an
+    elevator, stairs or an escalator.
   - Cars patrol on their own when nobody is driving, and Wardens ride them to
     reach your floor. Small lamps next to each landing show where a car waits.
 - **Stairs and escalators** replace elevators in some sections. Press Down at the
@@ -164,7 +169,6 @@ the roof.
 - Wardens use elevators but not stairs or escalators.
 - Escalators carry you in the direction you stepped on, rather than having fixed
   up and down lanes.
-- No fall damage; drops down shafts are free (the pit is still dangerous).
 - Gamepad support targets the browser "standard" mapping only; there is no
   rebinding screen.
 - The Tauri app is an unsigned wrapper around the web build (no native menus,
