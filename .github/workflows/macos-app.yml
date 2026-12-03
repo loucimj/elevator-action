@@ -1,0 +1,62 @@
+name: macOS app (Tauri)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos:
+    name: Universal unsigned .app
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint, typecheck and test
+        run: |
+          npm run lint
+          npm test
+
+      - name: Build the single-file web game
+        run: npm run build
+
+      - name: Build universal macOS app (unsigned)
+        run: npx tauri build --target universal-apple-darwin --bundles app
+
+      - name: Zip the .app (keeps the executable bit and bundle layout)
+        run: |
+          cd src-tauri/target/universal-apple-darwin/release/bundle/macos
+          ls -la
+          ditto -c -k --sequesterRsrc --keepParent "Thirty Down.app" "$GITHUB_WORKSPACE/ThirtyDown-macos-universal-unsigned.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ThirtyDown-macos-universal-unsigned
+          path: ThirtyDown-macos-universal-unsigned.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ThirtyDown-single-file-html
+          path: dist/index.html
+          if-no-files-found: error
