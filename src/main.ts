@@ -17,9 +17,15 @@ function boot(): void {
   const input = createInput(window)
   const renderer = createRenderer()
   const seed = 0x7d0e
-  const app = makeApp(loadHiScore(), seed)
+  // VITE_START_FLOOR is a build-time testing aid; release builds start on the roof
+  const startFloor = Number(import.meta.env.VITE_START_FLOOR ?? 0) || 0
+  const app = makeApp(loadHiScore(), seed, startFloor)
   const audio = createAudio()
   let lastScreen = app.screen
+
+  window.addEventListener('blur', () => {
+    if (app.screen === 'playing') app.screen = 'paused'
+  })
 
   startLoop({
     update() {

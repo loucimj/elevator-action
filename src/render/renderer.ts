@@ -250,6 +250,23 @@ function drawCar(ctx: CanvasRenderingContext2D, car: Car, alpha: number): void {
   }
 }
 
+/** Little call lamps beside each landing; lit where the car is waiting. */
+function drawCarIndicators(ctx: CanvasRenderingContext2D, g: Game, f0: number, f1: number): void {
+  for (const car of g.cars) {
+    for (let f = Math.max(car.a, f0); f <= Math.min(car.b, f1); f++) {
+      const here = car.target === null && car.floor === f
+      const y = slabY(f) - 30
+      const x = car.x + CAR_W + 2
+      if (x + 3 > WALL_R) continue
+      rect(ctx, x, y, 3, 5, '#141024')
+      rect(ctx, x + 1, y + 1, 1, 1, here ? '#7dff9a' : '#2c4a33')
+      const goingDown = car.target !== null && car.target > car.floor
+      const goingUp = car.target !== null && car.target < car.floor
+      rect(ctx, x + 1, y + 3, 1, 1, goingUp || goingDown ? '#ffb347' : '#4a3a24')
+    }
+  }
+}
+
 function drawSprite(
   ctx: CanvasRenderingContext2D,
   sheet: SpriteSheet,
@@ -314,6 +331,7 @@ export function drawWorld(r: Renderer, g: Game, alpha: number): void {
   drawExit(ctx, g)
   for (let f = f0; f <= f1; f++) drawSlabs(ctx, level, f)
   for (const car of g.cars) drawCar(ctx, car, alpha)
+  drawCarIndicators(ctx, g, f0, f1)
   drawLights(r, g, f0, f1)
   for (let f = f0; f <= f1; f++) drawFloorLabel(ctx, f)
   drawActors(r, g, alpha)
@@ -321,6 +339,10 @@ export function drawWorld(r: Renderer, g: Game, alpha: number): void {
   drawOverlays(r, g, f0, f1, alpha)
   drawFacade(ctx, camY)
   ctx.restore()
+  if (g.phase === 'dying' && g.phaseTimer > 96) {
+    ctx.fillStyle = 'rgba(255,60,80,0.25)'
+    ctx.fillRect(0, HUD_H, SCREEN_W, VIEW_H)
+  }
 }
 
 function drawFacade(ctx: CanvasRenderingContext2D, camY: number): void {

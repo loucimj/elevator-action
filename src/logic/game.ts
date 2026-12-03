@@ -55,7 +55,13 @@ export const POINTS = {
   file: 500,
 }
 
-export function newGame(baseSeed: number, building = 1, score = 0, lives = START_LIVES): Game {
+export function newGame(
+  baseSeed: number,
+  building = 1,
+  score = 0,
+  lives = START_LIVES,
+  startFloor = 0,
+): Game {
   const level = generateLevel(building, baseSeed)
   const staticSolids = buildStaticSolids(level)
   const doors = level.doors.map(makeDoor)
@@ -71,7 +77,7 @@ export function newGame(baseSeed: number, building = 1, score = 0, lives = START
     enemies: [],
     bullets: [],
     dark: Array.from({ length: FLOORS + 1 }, () => 0),
-    player: makePlayer(14, 0),
+    player: makePlayer(14, startFloor),
     score,
     lives,
     items: 0,
