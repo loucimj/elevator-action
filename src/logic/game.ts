@@ -1,17 +1,27 @@
 import {
   CROUCH_H,
+  DARK_TICKS,
+  EXIT_X,
   FLOORS,
   JUMP_V,
+  MAX_PLAYER_BULLETS,
+  PLAYER_BULLET_SPEED,
+  PLAYER_SHOT_COOLDOWN,
   RAMP_SPAN,
+  RESPAWN_INVULN,
   START_LIVES,
   STAND_H,
   VIEW_H,
   WALK_SPEED,
+  WALL_L,
+  WALL_R,
   WORLD_H,
 } from '../core/constants'
 import { clamp, lerp } from '../core/math'
-import { makeRng, type Rng } from '../core/rng'
-import type { Body, Solid } from '../core/types'
+import { makeRng } from '../core/rng'
+import type { Body } from '../core/types'
+import { makeBullet } from '../entities/bullet'
+import { atDoor, makeDoor } from '../entities/door'
 import {
   carSolids,
   controlCar,
@@ -21,68 +31,34 @@ import {
   straddles,
   type Car,
 } from '../entities/elevator'
+import { isAlive, makeEnemy, type Enemy } from '../entities/enemy'
+import { lightRect, makeLight, type Light } from '../entities/light'
 import { centerX, makePlayer, setHeight, type Player } from '../entities/player'
 import type { InputSnapshot } from '../input/input'
 import { buildStaticSolids, floorAtFeet, isOverGap, slabY } from '../world/geometry'
-import { generateLevel, type Level, type RampDef } from '../world/level'
-import { difficultyFor, type Difficulty } from './difficulty'
+import { generateLevel, type RampDef } from '../world/level'
+import { updateEnemy } from './ai'
+import { overlaps } from './collision'
+import { difficultyFor } from './difficulty'
 import { moveBody } from './physics'
+import { stepSpawner } from './spawn'
+import { EXTRA_LIFE_EVERY, addScore, emit, say, type Game } from './state'
 
-export type GameEventType =
-  | 'shoot'
-  | 'enemyShoot'
-  | 'jump'
-  | 'kick'
-  | 'enemyDown'
-  | 'playerDown'
-  | 'crush'
-  | 'item'
-  | 'door'
-  | 'lamp'
-  | 'ding'
-  | 'clear'
-  | 'locked'
-  | 'extraLife'
+export type { Game, GameEvent, GameEventType, Phase, Popup } from './state'
 
-export interface GameEvent {
-  type: GameEventType
-}
-
-export interface Popup {
-  x: number
-  y: number
-  text: string
-  timer: number
-}
-
-export type Phase = 'play' | 'dying' | 'clear' | 'over'
-
-export interface Game {
-  baseSeed: number
-  building: number
-  level: Level
-  staticSolids: Solid[]
-  solids: Solid[]
-  cars: Car[]
-  player: Player
-  score: number
-  lives: number
-  diff: Difficulty
-  rng: Rng
-  tick: number
-  events: GameEvent[]
-  popups: Popup[]
-  phase: Phase
-  phaseTimer: number
-  message: { text: string; timer: number } | null
-  camY: number
-  prevCamY: number
+export const POINTS = {
+  shot: 100,
+  kick: 150,
+  crush: 300,
+  lamp: 300,
+  light: 50,
+  file: 500,
 }
 
 export function newGame(baseSeed: number, building = 1, score = 0, lives = START_LIVES): Game {
   const level = generateLevel(building, baseSeed)
   const staticSolids = buildStaticSolids(level)
-  const player = makePlayer(14, 0)
+  const doors = level.doors.map(makeDoor)
   const g: Game = {
     baseSeed,
     building,
@@ -90,32 +66,36 @@ export function newGame(baseSeed: number, building = 1, score = 0, lives = START
     staticSolids,
     solids: staticSolids,
     cars: level.shafts.map(makeCar),
-    player,
+    doors,
+    lights: level.lights.map(makeLight),
+    enemies: [],
+    bullets: [],
+    dark: Array.from({ length: FLOORS + 1 }, () => 0),
+    player: makePlayer(14, 0),
     score,
     lives,
+    items: 0,
+    itemsTotal: doors.filter((d) => d.marked).length,
+    nextExtra: (Math.floor(score / EXTRA_LIFE_EVERY) + 1) * EXTRA_LIFE_EVERY,
     diff: difficultyFor(building),
+    spawn: { timer: 150 },
     rng: makeRng(level.seed ^ 0x5eed),
     tick: 0,
+    nextEnemyId: 1,
+    lockedCooldown: 0,
     events: [],
     popups: [],
     phase: 'play',
     phaseTimer: 0,
-    message: { text: `BUILDING ${building}: GET DOWN TO THE GARAGE`, timer: 180 },
+    message: null,
     camY: 0,
     prevCamY: 0,
   }
+  say(g, `BUILDING ${building}: FIND ${g.itemsTotal} FILES`, 200)
+  rebuildSolids(g)
   g.camY = cameraTarget(g)
   g.prevCamY = g.camY
   return g
-}
-
-export function emit(g: Game, type: GameEventType): void {
-  g.events.push({ type })
-}
-
-export function addScore(g: Game, points: number, x: number, y: number): void {
-  g.score += points
-  g.popups.push({ x, y, text: String(points), timer: 50 })
 }
 
 function rebuildSolids(g: Game): void {
@@ -135,23 +115,31 @@ export function carWithPlayerInside(g: Game): Car | null {
 
 /** Bodies that elevators can carry or crush this tick. */
 export function carriedBodies(g: Game): Body[] {
-  return playerActive(g.player) ? [g.player.body] : []
+  const out: Body[] = []
+  if (playerActive(g.player)) out.push(g.player.body)
+  for (const e of g.enemies) if (isAlive(e)) out.push(e.body)
+  return out
 }
 
 function updateCars(g: Game, inp: InputSnapshot): void {
   const inside = carWithPlayerInside(g)
   const bodies = carriedBodies(g)
+  const dir: -1 | 0 | 1 = inp.held.up ? -1 : inp.held.down ? 1 : 0
   for (const car of g.cars) {
-    const dir: -1 | 0 | 1 = inp.held.up ? -1 : inp.held.down ? 1 : 0
+    const rider = g.enemies.find((e) => e.mode === 'ride' && e.carId === car.id)
+    // the roof car waits for the agent (and comes back up for them)
+    const onRoof = car.a === 0 && g.player.floor === 0 && !g.player.dead
     controlCar(car, {
       playerDir: inside === car ? dir : null,
-      enemyWish: null,
-      blocked: bodies.some((b) => straddles(b, car)),
+      enemyWish: onRoof ? 0 : (rider?.wishFloor ?? null),
+      blocked: bodies.some((b) => straddles(b, car)) || (onRoof && car.floor === 0),
     })
     const res = moveCar(car, bodies)
     if (res.arrived && inside === car) emit(g, 'ding')
     for (const b of [...res.crushedAbove, ...res.crushedBelow]) {
       if (b === g.player.body) killPlayer(g)
+      const e = g.enemies.find((en) => en.body === b)
+      if (e) killEnemy(g, e, 'crush')
     }
   }
 }
@@ -161,10 +149,31 @@ export function killPlayer(g: Game): void {
   if (p.dead || p.invuln > 0 || g.phase !== 'play') return
   p.dead = true
   p.deadTimer = 0
+  p.ramp = null
   g.lives--
   g.phase = 'dying'
   g.phaseTimer = 110
   emit(g, 'playerDown')
+}
+
+export function killEnemy(g: Game, e: Enemy, cause: NonNullable<Enemy['deathCause']>): void {
+  if (!isAlive(e)) return
+  e.mode = 'dead'
+  e.deathCause = cause
+  e.timer = 45
+  e.carId = null
+  e.body.vx = 0
+  if (cause === 'kick') e.body.vy = -1.5
+  const pts =
+    cause === 'shot'
+      ? POINTS.shot
+      : cause === 'kick'
+        ? POINTS.kick
+        : cause === 'crush'
+          ? POINTS.crush
+          : POINTS.lamp
+  addScore(g, pts, centerX(e.body), e.body.y - 4)
+  emit(g, cause === 'crush' ? 'crush' : cause === 'kick' ? 'kick' : 'enemyDown')
 }
 
 function respawn(g: Game): void {
@@ -180,7 +189,12 @@ function respawn(g: Game): void {
   p.body.prevY = p.body.y
   p.body.vx = 0
   p.body.vy = 0
-  p.invuln = 120
+  p.body.ground = null
+  p.invuln = RESPAWN_INVULN
+  p.floor = floorAtFeet(p.body.y + p.body.h)
+  g.enemies = g.enemies.filter((e) => Math.abs(e.floor - p.floor) > 1)
+  g.bullets = []
+  g.spawn.timer = Math.max(g.spawn.timer, 120)
   g.phase = 'play'
 }
 
@@ -204,10 +218,8 @@ function updateRamp(g: Game, p: Player, inp: InputSnapshot): void {
   }
   const b = p.body
   const t = clamp(ride.t, 0, 1)
-  const fx = lerp(ramp.xTop, ramp.xBottom, t)
-  const fy = lerp(slabY(ramp.floor), slabY(ramp.floor + 1), t)
-  b.x = fx - b.w / 2
-  b.y = fy - b.h
+  b.x = lerp(ramp.xTop, ramp.xBottom, t) - b.w / 2
+  b.y = lerp(slabY(ramp.floor), slabY(ramp.floor + 1), t) - b.h
   b.vx = 0
   b.vy = 0
   if (ride.t <= 0 || ride.t >= 1) {
@@ -232,6 +244,36 @@ function tryEnterRamp(g: Game, p: Player, inp: InputSnapshot): boolean {
   return false
 }
 
+function tryEnterDoor(g: Game, p: Player): boolean {
+  const cx = centerX(p.body)
+  const door = g.doors.find((d) => d.marked && !d.collected && atDoor(d, p.floor, cx))
+  if (!door) return false
+  door.collected = true
+  door.open = 50
+  p.inDoor = { doorId: door.id, timer: 50 }
+  p.body.vx = 0
+  g.items++
+  addScore(g, POINTS.file, door.x + 7, slabY(door.floor) - 30)
+  emit(g, 'item')
+  if (g.items >= g.itemsTotal) {
+    say(g, 'ALL FILES! GET TO THE GARAGE', 200)
+    emit(g, 'allItems')
+  } else say(g, `FILE ${g.items} OF ${g.itemsTotal}`, 90)
+  return true
+}
+
+function shoot(g: Game, p: Player): void {
+  const live = g.bullets.filter((b) => b.owner === 'player').length
+  if (p.shootCooldown > 0 || live >= MAX_PLAYER_BULLETS) return
+  const b = p.body
+  const y = b.y + (p.crouching ? 4 : 6)
+  const x = p.facing > 0 ? b.x + b.w : b.x - 4
+  g.bullets.push(makeBullet('player', x, y, p.facing * PLAYER_BULLET_SPEED))
+  p.shootCooldown = PLAYER_SHOT_COOLDOWN
+  p.muzzle = 5
+  emit(g, 'shoot')
+}
+
 function updatePlayer(g: Game, inp: InputSnapshot): void {
   const p = g.player
   const b = p.body
@@ -245,16 +287,25 @@ function updatePlayer(g: Game, inp: InputSnapshot): void {
   if (p.shootCooldown > 0) p.shootCooldown--
   if (p.muzzle > 0) p.muzzle--
 
+  if (p.inDoor) {
+    if (--p.inDoor.timer <= 0) p.inDoor = null
+    return
+  }
+
   if (p.ramp) {
+    if (inp.pressed.shoot) shoot(g, p)
     updateRamp(g, p, inp)
     p.floor = floorAtFeet(b.y + b.h)
     return
   }
 
   const inside = carWithPlayerInside(g)
-  if (b.onGround && !inside && !p.crouching && tryEnterRamp(g, p, inp)) {
-    updateRamp(g, p, inp)
-    return
+  if (b.onGround && !inside && !p.crouching) {
+    if (inp.pressed.up && tryEnterDoor(g, p)) return
+    if (tryEnterRamp(g, p, inp)) {
+      updateRamp(g, p, inp)
+      return
+    }
   }
 
   const wantCrouch = inp.held.down && b.onGround && !inside
@@ -264,7 +315,7 @@ function updatePlayer(g: Game, inp: InputSnapshot): void {
       p.crouching = true
     } else {
       setHeight(b, STAND_H)
-      if (g.solids.some((s) => overlapsBody(b, s))) setHeight(b, CROUCH_H)
+      if (g.solids.some((s) => overlaps(b, s))) setHeight(b, CROUCH_H)
       else p.crouching = false
     }
   }
@@ -276,6 +327,7 @@ function updatePlayer(g: Game, inp: InputSnapshot): void {
     b.vy = JUMP_V
     emit(g, 'jump')
   }
+  if (inp.pressed.shoot) shoot(g, p)
   const wasAir = !b.onGround
   moveBody(b, g.solids)
   if (dx !== 0 && b.onGround) p.anim++
@@ -288,10 +340,120 @@ function updatePlayer(g: Game, inp: InputSnapshot): void {
   ) {
     p.lastSafe = { x: b.x, y: b.y + b.h - STAND_H }
   }
+
+  // jump-kick: airborne contact knocks a warden out
+  if (!b.onGround) {
+    for (const e of g.enemies) {
+      if (!isAlive(e) || e.mode === 'emerge' || !overlaps(b, e.body)) continue
+      killEnemy(g, e, 'kick')
+      b.vy = Math.min(b.vy, -1.6)
+      break
+    }
+  }
 }
 
-function overlapsBody(b: Body, s: Solid): boolean {
-  return b.x < s.x + s.w && b.x + b.w > s.x && b.y < s.y + s.h && b.y + b.h > s.y
+function breakLight(g: Game, l: Light): void {
+  l.broken = true
+  l.fallY = lightRect(l).y
+  l.fallV = 0
+  g.dark[l.floor] = DARK_TICKS
+  addScore(g, POINTS.light, l.x + 5, lightRect(l).y + 10)
+  emit(g, 'lamp')
+}
+
+function updateBullets(g: Game): void {
+  const p = g.player
+  const keep = []
+  for (const bl of g.bullets) {
+    bl.prevX = bl.x
+    bl.x += bl.vx
+    bl.life--
+    let dead = bl.life <= 0 || bl.x < WALL_L - 4 || bl.x > WALL_R
+    if (!dead && g.solids.some((s) => overlaps(bl, s))) dead = true
+    if (!dead && bl.owner === 'player') {
+      const hit = g.enemies.find((e) => isAlive(e) && overlaps(bl, e.body))
+      if (hit) {
+        killEnemy(g, hit, 'shot')
+        dead = true
+      }
+      const lamp = !dead && g.lights.find((l) => !l.broken && overlaps(bl, lightRect(l)))
+      if (lamp) {
+        breakLight(g, lamp)
+        dead = true
+      }
+    }
+    if (!dead && bl.owner === 'enemy' && playerActiveOrRamp(p) && overlaps(bl, p.body)) {
+      killPlayer(g)
+      dead = true
+    }
+    if (!dead) keep.push(bl)
+  }
+  g.bullets = keep
+}
+
+function playerActiveOrRamp(p: Player): boolean {
+  return !p.dead && p.inDoor === null && p.invuln <= 0
+}
+
+function updateLights(g: Game): void {
+  for (let f = 0; f < g.dark.length; f++) if ((g.dark[f] ?? 0) > 0) g.dark[f] = (g.dark[f] ?? 0) - 1
+  for (const l of g.lights) {
+    if (l.fallY === null) continue
+    l.fallV += 0.2
+    l.fallY += l.fallV
+    const box = { x: l.x, y: l.fallY, w: 10, h: 6 }
+    for (const e of g.enemies) if (isAlive(e) && overlaps(box, e.body)) killEnemy(g, e, 'lamp')
+    if (l.fallY + 6 >= slabY(l.floor)) l.fallY = null
+  }
+}
+
+function updateDoors(g: Game): void {
+  for (const d of g.doors) if (d.open > 0) d.open--
+}
+
+function spawnEnemies(g: Game): void {
+  const p = g.player
+  const door = stepSpawner(
+    g.spawn,
+    {
+      doors: g.doors,
+      playerFloor: p.floor,
+      playerX: centerX(p.body),
+      aliveEnemies: g.enemies.filter(isAlive).length,
+      difficulty: g.diff,
+    },
+    g.rng,
+  )
+  if (!door) return
+  const e = makeEnemy(g.nextEnemyId++, door.x + 3, slabY(door.floor), door.id)
+  e.floor = door.floor
+  g.enemies.push(e)
+  const d = g.doors.find((x) => x.id === door.id)
+  if (d) d.open = 30
+  emit(g, 'door')
+}
+
+function updateEnemies(g: Game): void {
+  for (const e of g.enemies) updateEnemy(g, e)
+  const pf = g.player.floor
+  g.enemies = g.enemies.filter(
+    (e) => !(e.mode === 'dead' && e.timer <= 0) && Math.abs(e.floor - pf) <= 3,
+  )
+}
+
+function checkExit(g: Game): void {
+  const p = g.player
+  if (g.lockedCooldown > 0) g.lockedCooldown--
+  if (p.dead || p.floor !== FLOORS || !p.body.onGround || centerX(p.body) < EXIT_X) return
+  if (g.items >= g.itemsTotal) {
+    g.phase = 'clear'
+    emit(g, 'clear')
+  } else if (g.lockedCooldown <= 0) {
+    const left = g.itemsTotal - g.items
+    say(g, `LOCKED: ${left} FILE${left === 1 ? '' : 'S'} LEFT UPSTAIRS`, 150)
+    emit(g, 'locked')
+    g.lockedCooldown = 180
+  }
 }
 
 export function cameraTarget(g: Game): number {
@@ -322,10 +484,17 @@ export function stepGame(g: Game, inp: InputSnapshot): void {
   g.tick++
   updatePopups(g)
   if (g.phase === 'dying') {
-    g.player.body.prevX = g.player.body.x
-    g.player.body.prevY = g.player.body.y
+    const b = g.player.body
+    b.prevX = b.x
+    b.prevY = b.y
     g.player.deadTimer++
     g.prevCamY = g.camY
+    for (const e of g.enemies) {
+      e.body.prevX = e.body.x
+      e.body.prevY = e.body.y
+    }
+    for (const c of g.cars) c.prevY = c.y
+    for (const bl of g.bullets) bl.prevX = bl.x
     if (--g.phaseTimer <= 0) {
       if (g.lives <= 0) g.phase = 'over'
       else respawn(g)
@@ -335,11 +504,11 @@ export function stepGame(g: Game, inp: InputSnapshot): void {
   updateCars(g, inp)
   rebuildSolids(g)
   updatePlayer(g, inp)
+  updateEnemies(g)
+  updateBullets(g)
+  updateLights(g)
+  updateDoors(g)
+  if (g.phase === 'play') spawnEnemies(g)
+  checkExit(g)
   updateCamera(g)
 }
-
-export function itemsLeft(): number {
-  return 0
-}
-
-export { FLOORS }

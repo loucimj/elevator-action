@@ -320,40 +320,139 @@ function drawFacade(ctx: CanvasRenderingContext2D, camY: number): void {
   }
 }
 
-// Stage hooks filled in as features land.
 function drawDoors(r: Renderer, g: Game, f0: number, f1: number): void {
   const { ctx } = r
-  for (const d of g.level.doors) {
+  for (const d of g.doors) {
     if (d.floor < f0 || d.floor > f1) continue
     const y = slabY(d.floor) - DOOR_H
-    rect(
-      ctx,
-      d.x - 1,
-      y - 1,
-      DOOR_W + 2,
-      DOOR_H + 1,
-      d.marked ? PAL.doorMarkedFrame : PAL.doorPlainFrame,
-    )
-    rect(ctx, d.x, y, DOOR_W, DOOR_H, d.marked ? PAL.doorMarked : PAL.doorPlain)
+    const frame = d.marked && !d.collected ? PAL.doorMarkedFrame : PAL.doorPlainFrame
+    const fill = d.marked ? (d.collected ? PAL.doorDone : PAL.doorMarked) : PAL.doorPlain
+    rect(ctx, d.x - 2, y - 2, DOOR_W + 4, DOOR_H + 2, frame)
+    if (d.open > 0) {
+      const gap = Math.round(Math.min(1, d.open / 18) * (DOOR_W - 2))
+      rect(ctx, d.x, y, DOOR_W, DOOR_H, PAL.doorDark)
+      rect(ctx, d.x + gap, y, DOOR_W - gap, DOOR_H, fill)
+    } else {
+      rect(ctx, d.x, y, DOOR_W, DOOR_H, fill)
+      rect(ctx, d.x + DOOR_W - 4, y + 13, 2, 2, '#d8c27a')
+    }
+    if (d.marked && !d.collected) {
+      // file folder icon above the door
+      const pulse = (g.tick >> 4) % 2 === 0
+      rect(ctx, d.x + 3, y - 9, 8, 6, pulse ? PAL.fileIcon : PAL.pink)
+      rect(ctx, d.x + 3, y - 10, 4, 1, pulse ? PAL.fileIcon : PAL.pink)
+      rect(ctx, d.x + 4, y - 7, 6, 1, PAL.doorMarkedFrame)
+    } else if (d.marked) {
+      rect(ctx, d.x + 4, y + 8, 2, 2, PAL.teal)
+      rect(ctx, d.x + 6, y + 10, 2, 2, PAL.teal)
+      rect(ctx, d.x + 8, y + 6, 2, 4, PAL.teal)
+    }
   }
 }
 
-function drawExit(ctx: CanvasRenderingContext2D, _g: Game): void {
+function drawExit(ctx: CanvasRenderingContext2D, g: Game): void {
   const y = slabY(FLOORS)
-  rect(ctx, EXIT_X + 2, y - 12, 22, 8, PAL.van)
+  const open = g.items >= g.itemsTotal
+  // getaway coupe
+  rect(ctx, EXIT_X + 1, y - 11, 24, 7, PAL.van)
   rect(ctx, EXIT_X + 6, y - 17, 13, 6, PAL.vanDark)
+  rect(ctx, EXIT_X + 8, y - 16, 4, 4, '#9fe8ff')
+  rect(ctx, EXIT_X + 13, y - 16, 4, 4, '#9fe8ff')
+  rect(ctx, EXIT_X + 3, y - 5, 5, 5, '#111')
+  rect(ctx, EXIT_X + 18, y - 5, 5, 5, '#111')
+  rect(ctx, EXIT_X + 23, y - 9, 2, 2, '#fff6b0')
+  // exit sign
+  rect(ctx, EXIT_X + 2, roomTop(FLOORS) + 6, 21, 9, '#0c0c12')
+  drawText(ctx, 'EXIT', EXIT_X + 5, roomTop(FLOORS) + 8, open ? PAL.exitOn : PAL.exitOff)
+  if (!open) {
+    for (let yy = y - 26; yy < y; yy += 4) rect(ctx, EXIT_X - 3, yy, 2, 2, PAL.exitOff)
+  }
 }
 
 function drawLights(r: Renderer, g: Game, f0: number, f1: number): void {
   const { ctx } = r
-  for (const l of g.level.lights) {
+  for (const l of g.lights) {
     if (l.floor < f0 || l.floor > f1) continue
     const y = roomTop(l.floor)
     rect(ctx, l.x + 4, y, 2, 3, '#8a8170')
-    rect(ctx, l.x, y + 3, 10, 4, PAL.lampShade)
+    if (!l.broken) {
+      if ((g.dark[l.floor] ?? 0) <= 0) {
+        ctx.fillStyle = PAL.lampGlow
+        ctx.beginPath()
+        ctx.moveTo(l.x + 1, y + 7)
+        ctx.lineTo(l.x + 9, y + 7)
+        ctx.lineTo(l.x + 26, slabY(l.floor))
+        ctx.lineTo(l.x - 16, slabY(l.floor))
+        ctx.closePath()
+        ctx.fill()
+      }
+      rect(ctx, l.x, y + 3, 10, 4, PAL.lampShade)
+      rect(ctx, l.x + 2, y + 7, 6, 1, '#fff3c4')
+    } else if (l.fallY !== null) {
+      rect(ctx, l.x, l.fallY, 10, 4, PAL.lampBroken)
+    } else {
+      rect(ctx, l.x + 1, slabY(l.floor) - 1, 3, 1, PAL.lampBroken)
+      rect(ctx, l.x + 6, slabY(l.floor) - 1, 2, 1, PAL.lampBroken)
+    }
   }
 }
 
-function drawActors(_r: Renderer, _g: Game, _alpha: number): void {}
+function drawActors(r: Renderer, g: Game, alpha: number): void {
+  const { ctx } = r
+  const w = r.sprites.warden
+  for (const e of g.enemies) {
+    const b = e.body
+    const x = lerp(b.prevX, b.x, alpha) + b.w / 2
+    const y = lerp(b.prevY, b.y, alpha) + b.h
+    if (e.mode === 'emerge') {
+      ctx.globalAlpha = 0.4 + 0.6 * (1 - e.timer / 28)
+    }
+    if (e.mode === 'dead') {
+      ctx.save()
+      ctx.globalAlpha = e.timer < 20 ? ((e.timer >> 1) % 2) * 0.8 : 1
+      ctx.translate(Math.round(x), Math.round(y))
+      if (e.deathCause === 'crush') ctx.scale(1.4, 0.3)
+      else ctx.rotate(((45 - e.timer) / 45) * (Math.PI / 2) * -e.facing)
+      ctx.drawImage(e.facing === 1 ? w.stand.right : w.stand.left, -6, -w.stand.h)
+      ctx.restore()
+      continue
+    }
+    let sheet = w.stand
+    if (e.crouching) sheet = w.crouch
+    else if (Math.abs(b.vx) > 0.05) sheet = (e.anim >> 3) % 2 === 0 ? w.walk1 : w.walk2
+    drawSprite(ctx, sheet, x, y, e.facing)
+    ctx.globalAlpha = 1
+    if (e.mode === 'aim' && e.timer < 8) {
+      const my = b.y + (e.crouching ? 4 : 6)
+      rect(ctx, e.facing === 1 ? x + 7 : x - 9, my - 1, 2, 3, PAL.bulletE)
+    }
+  }
+  for (const bl of g.bullets) {
+    const x = lerp(bl.prevX, bl.x, alpha)
+    const c = bl.owner === 'player' ? PAL.bulletP : PAL.bulletE
+    rect(ctx, x, bl.y, bl.w, bl.h, c)
+    rect(ctx, x - Math.sign(bl.vx) * 3, bl.y, 2, 1, c)
+  }
+}
 
-function drawOverlays(_r: Renderer, _g: Game, _f0: number, _f1: number, _alpha: number): void {}
+function drawOverlays(r: Renderer, g: Game, f0: number, f1: number, alpha: number): void {
+  const { ctx } = r
+  for (let f = Math.max(1, f0); f <= f1; f++) {
+    const t = g.dark[f] ?? 0
+    if (t <= 0) continue
+    const flicker = t < 40 && (t >> 2) % 2 === 0
+    if (flicker) continue
+    const top = roomTop(f)
+    ctx.fillStyle = PAL.dark
+    ctx.fillRect(WALL_L, top, WALL_R - WALL_L, slabY(f) - top)
+    // only the wardens' visors glow in the dark
+    for (const e of g.enemies) {
+      if (e.floor !== f || e.mode === 'dead') continue
+      const b = e.body
+      const x = Math.round(lerp(b.prevX, b.x, alpha))
+      const y = Math.round(lerp(b.prevY, b.y, alpha))
+      const vy = y + (e.crouching ? 1 : 2)
+      rect(ctx, e.facing === 1 ? x + 2 : x + 1, vy, 5, 1, PAL.visor)
+    }
+  }
+}

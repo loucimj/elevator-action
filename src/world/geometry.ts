@@ -10,7 +10,6 @@ import {
   WALL_R,
   WORLD_H,
 } from '../core/constants'
-import { clamp } from '../core/math'
 import type { Rect, Solid } from '../core/types'
 import type { Level } from './level'
 
@@ -31,7 +30,7 @@ export function carTopAt(f: number): number {
 
 /** Floor whose room contains a point at feet height y. */
 export function floorAtFeet(y: number): number {
-  return clamp(Math.ceil((y - TOP - 0.01) / FLOOR_H), 0, FLOORS)
+  return Math.max(0, Math.min(FLOORS, Math.ceil((y - TOP - 0.01) / FLOOR_H)))
 }
 
 /** Human label for a floor index: roof, numbered floors counting down, garage. */

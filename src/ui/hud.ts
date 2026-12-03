@@ -53,13 +53,12 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, hiScore: number)
   }
 }
 
-// replaced once doors and items exist
-function hudItems(_g: Game): string {
-  return '0/0'
+function hudItems(g: Game): string {
+  return `${g.items}/${g.itemsTotal}`
 }
 
-function hudItemsDone(_g: Game): boolean {
-  return false
+function hudItemsDone(g: Game): boolean {
+  return g.items >= g.itemsTotal
 }
 
 export function drawPopups(ctx: CanvasRenderingContext2D, g: Game, camY: number): void {

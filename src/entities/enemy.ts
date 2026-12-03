@@ -13,6 +13,7 @@ export interface Enemy {
   fireCooldown: number
   burst: number
   carId: number | null
+  rideCooldown: number
   wishFloor: number | null
   doorId: number | null
   anim: number
@@ -31,6 +32,7 @@ export function makeEnemy(id: number, x: number, feetY: number, doorId: number |
     fireCooldown: 40,
     burst: 0,
     carId: null,
+    rideCooldown: 0,
     wishFloor: null,
     doorId,
     anim: 0,
